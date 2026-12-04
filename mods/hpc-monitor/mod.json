@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "HPC monitor", "command": "mod.open", "args": { "name": "hpc-monitor" }, "words": "slurm jobs cluster ssh" }
+  ]
+}

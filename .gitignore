@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+build/
+dist/
+.DS_Store
+mods/hpc-monitor/*.d.ts
+mods/hpc-monitor/jsconfig.json
+
+# Local credentials and machine-specific settings never belong in this project.
+.env
+.env.*
+!.env.example
+.ssh/
+*.pem
+*.key
+*.local.json
+id_rsa*
+id_ed25519*

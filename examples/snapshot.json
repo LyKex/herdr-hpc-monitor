@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-04T12:00:00+00:00",
+  "clusters": [
+    {
+      "host": "demo-cluster",
+      "checked_at": "2026-12-04T12:00:00+00:00",
+      "duration_ms": 438,
+      "status": "ok",
+      "errors": [],
+      "jobs": [
+        {
+          "id": "48201",
+          "partition": "gpu",
+          "state": "RUNNING",
+          "elapsed": "1:42:10",
+          "time_limit": "12:00:00",
+          "nodes": 1,
+          "cpus": 32,
+          "reason": "gpu012",
+          "name": "training-baseline"
+        },
+        {
+          "id": "48209_[1-16%4]",
+          "partition": "cpu",
+          "state": "PENDING",
+          "elapsed": "0:00",
+          "time_limit": "2:00:00",
+          "nodes": 1,
+          "cpus": 8,
+          "reason": "(Priority)",
+          "name": "parameter-sweep"
+        }
+      ],
+      "partitions": [
+        {
+          "name": "cpu",
+          "default": true,
+          "availability": "up",
+          "time_limit": "2-00:00:00",
+          "nodes": {
+            "allocated": 18,
+            "idle": 6,
+            "other": 2,
+            "total": 26
+          },
+          "cpus": {
+            "allocated": 1152,
+            "idle": 384,
+            "other": 128,
+            "total": 1664
+          },
+          "gres": []
+        },
+        {
+          "name": "gpu",
+          "default": false,
+          "availability": "up",
+          "time_limit": "1-00:00:00",
+          "nodes": {
+            "allocated": 7,
+            "idle": 1,
+            "other": 0,
+            "total": 8
+          },
+          "cpus": {
+            "allocated": 224,
+            "idle": 32,
+            "other": 0,
+            "total": 256
+          },
+          "gres": [
+            "gpu:a100:4"
+          ]
+        }
+      ],
+      "resources": {
+        "nodes": {
+          "allocated": 25,
+          "idle": 7,
+          "other": 2,
+          "total": 34
+        },
+        "cpus": {
+          "allocated": 1376,
+          "idle": 416,
+          "other": 128,
+          "total": 1920
+        }
+      }
+    },
+    {
+      "host": "demo-offline",
+      "checked_at": "2026-12-04T12:00:00+00:00",
+      "duration_ms": 15001,
+      "status": "error",
+      "errors": [
+        "SSH/Slurm check timed out after 15s"
+      ],
+      "jobs": null,
+      "partitions": null,
+      "resources": null
+    }
+  ]
+}
