@@ -9,12 +9,16 @@ and any other existing panels.
 ## What you see
 
 A 30px header with HPC, play/pause, refresh and gear icons. The top HPC tab toggles
-the panel; there is no duplicate collapse button inside. My jobs comes
-first: 38px rows with a colored state icon, job name, host/ID and elapsed time.
-Availability follows: 32px cluster rows with a server icon, a five-segment meter and
-Free/Limited/Busy/Unknown. Use theme ANSI green/yellow/red; unknown is dim gray.
-No horizontal or vertical scrolling in the dashboard. Fit rows to the measured
-height, with page arrows for overflow. Minimum useful size is 280 × 200px.
+the panel; there is no duplicate collapse button inside. Below it, 76px cluster
+cards with 8px gaps combine a server icon, cluster name, five-segment capacity
+meter, Free/Limited/Busy/Unknown label and expansion chevron. A second line shows
+your running and queued job counts. Cards start folded. Use theme ANSI
+green/yellow/red; unknown is dim gray. Click a card to expand its 38px job rows
+with state icon, name, host/ID and elapsed time. Only one card expands at a time.
+No horizontal or vertical scrolling in the dashboard. Fit cards and paged job
+rows to the measured height, dividing window pixels by settings().zoom. Preserve
+space for cluster summaries; page clusters if necessary. Minimum useful size is
+280 × 240px before zoom.
 
 ## How it behaves
 

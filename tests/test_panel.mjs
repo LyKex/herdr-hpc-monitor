@@ -2,42 +2,9 @@
 // This tests view logic, not native GPUI layout or appearance.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const source = await readFile(new URL('../mods/hpc-monitor/main.js', import.meta.url), 'utf8');
-const model = await readFile(new URL('../mods/hpc-monitor/model.js', import.meta.url), 'utf8');
+import { Panel } from './support/panel_runtime.mjs';
 const demo = JSON.parse(await readFile(new URL('../examples/snapshot.json', import.meta.url), 'utf8'));
 for (const cluster of demo.clusters) cluster.checked_at = new Date().toISOString();
-const dataURL = text => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
-const stub = `
-export class View {}
-export function div() {
-  const node = { items: [], callbacks: {}, styles: {} };
-  const proxy = new Proxy(node, { get(target, key) {
-    if (key === 'child') return child => { target.items.push(child); return proxy; };
-    if (key === 'children') return children => { target.items.push(...children); return proxy; };
-    if (key === 'on_click') return action => { target.callbacks.click = action; return proxy; };
-    if (key === 'hover') return action => { action(proxy); return proxy; };
-    if (key === 'id') return id => { target.elementId = id; return proxy; };
-    if (key === 'tooltip') return value => { target.tip = value; return proxy; };
-    if (key === 'on_size_change') return fn => { target.callbacks.resize = fn; return proxy; };
-    if (key in target) return target[key];
-    return value => { target.styles[key] = value; return proxy; };
-  }});
-  return proxy;
-}
-export const v_flex = div, h_flex = div;
-export const svg = path => { const result = div(); result.path = path; return result; };
-export const appHome = () => '/test';
-export const checking = () => globalThis.checkMode;
-export const theme = () => ({});
-export const window = () => ({ visible: true });
-export const layout = () => globalThis.currentLayout || null;
-export const run = (...args) => globalThis.commands.push(args);
-export const exec = (...args) => globalThis.execMock(...args);
-export const readTextFile = () => globalThis.snapshotText;
-`;
-let rewritten = source.replace(/from "gpui-kit"|from "gpui-base"|from "herdr"/g, `from "${dataURL(stub)}"`)
-  .replace('from "./model.js"', `from "${dataURL(model)}"`);
-const { default: Panel } = await import(dataURL(rewritten));
 const storage = new Map();
 globalThis.localStorage = {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)};
 globalThis.checkMode = true;
@@ -61,11 +28,13 @@ filePanel.init({snapshotFile: '/demo.json'}, cx);
 assert.match(text(filePanel.render(cx)), /Checking clusters/);
 await finish();
 const loaded = text(filePanel.render(cx));
-assert.match(loaded, /training-baseline/);
-assert.match(loaded, /Availability/);
+assert.doesNotMatch(loaded, /training-baseline|Availability|My jobs/);
+assert.match(loaded, /1 running · 1 in queue/);
+element(filePanel.render(cx), 'cluster-0').callbacks.click({}, cx);
+assert.match(text(filePanel.render(cx)), /training-baseline/);
 assert.match(loaded, /Unknown/);
 assert.doesNotMatch(loaded, /CPUs idle|One-shot|GRES|60s|Hosts/);
-assert.match(element(filePanel.render(cx), 'cluster-0').tip, /384\/1664 CPUs idle/);
+assert.ok(walk(filePanel.render(cx)).some(node => /384\/1664 CPUs idle/.test(node.tip || '')));
 assert.equal(calls, 0);
 globalThis.snapshotText = '{invalid';
 filePanel.refresh(cx);
@@ -96,17 +65,77 @@ assert.match(text(element(settings, 'hpc-settings-actions')), /Reload config[\s\
 assert.equal(element(settings, 'hosts-next'), undefined);
 filePanel.picking = false;
 filePanel.height = 340;
-filePanel.clusters = Array.from({length:12}, (_,i) => ({...filePanel.clusters[0], host:`cluster-${i}`}));
+filePanel.expandedHost = null;
+const base = {...filePanel.clusters[0], jobs_stale: false, jobs_at: new Date().toISOString()};
+filePanel.clusters = Array.from({length:12}, (_,i) => ({...base, host:`cluster-${i}`,
+  jobs: Array.from({length:300}, (_,j) => ({...base.jobs[0], id: `${i}-${j}`, name: `study-${i}-${j}`, state: j < 200 ? 'RUNNING' : 'PENDING'}))}));
 let compact = filePanel.render(cx);
-assert.ok(element(compact, 'jobs-next'));
+assert.equal(element(compact, 'jobs-next'), undefined);
+assert.match(text(compact), /200 running · 100 in queue/);
+assert.doesNotMatch(text(compact), /study-/);
 assert.ok(element(compact, 'clusters-next'));
-assert.ok(walk(compact).filter(node => typeof node.elementId === 'string' && node.elementId.startsWith('cluster-')).length < 12);
+assert.equal(walk(compact).filter(node => /^cluster-card-/.test(node.elementId || '')).length, 3);
 element(compact, 'clusters-next').callbacks.click({}, cx);
-assert.ok(filePanel.clusterPage > 0);
+assert.equal(filePanel.clusterPage, 1);
+compact = filePanel.render(cx);
+element(compact, 'cluster-0').callbacks.click({}, cx);
+compact = filePanel.render(cx);
+assert.equal(filePanel.expandedHost, 'cluster-3');
+assert.match(text(compact), /study-3-0/);
+assert.doesNotMatch(text(compact), /study-0-/);
+assert.ok(element(compact, 'jobs-next'));
+const firstPage = text(compact);
+element(compact, 'jobs-next').callbacks.click({}, cx);
+assert.notEqual(text(filePanel.render(cx)), firstPage);
+// Opening a different cluster closes the first and resets its page.
+element(filePanel.render(cx), 'cluster-0').callbacks.click({}, cx);
+assert.equal(filePanel.expandedHost, 'cluster-2');
+assert.equal(filePanel.jobPage, 0);
+element(filePanel.render(cx), 'cluster-0').callbacks.click({}, cx);
+assert.equal(filePanel.expandedHost, null);
+// A failed first job query must never claim zero running jobs.
+filePanel.clusters = [{...base, jobs: null, jobs_stale: true, recent_jobs: []}];
+assert.match(text(filePanel.render(cx)), /Job status unavailable/);
+assert.doesNotMatch(text(filePanel.render(cx)), /0 running/);
+// At 2x zoom, a 680px measurement has the same row budget as 340px at 1x.
+filePanel.clusters = Array.from({length:12}, (_,i) => ({...base, host:`cluster-${i}`}));
+globalThis.zoom = 2;
+filePanel.height = 680;
+compact = filePanel.render(cx);
+assert.equal(walk(compact).filter(node => /^cluster-card-/.test(node.elementId || '')).length, 3);
+globalThis.zoom = 1;
 assert.equal(walk(compact).some(node => Object.keys(node.styles || {}).some(key => key.includes('scroll'))), false);
 storage.set('preferences', JSON.stringify({hosts: ['cluster'], paused: true}));
 const paused = new Panel();
 paused.init({snapshotFile: '/demo.json'}, cx);
 assert.equal(tasks.length, 0);
 assert.equal(paused.busy, false);
-console.log('Panel runtime: icons/settings, compact pages, errors and pause passed');
+// Polling must be quiet while hidden, and between refreshes while visible.
+storage.set('preferences', JSON.stringify({hosts: ['cluster'], interval: 60}));
+globalThis.currentLayout.children[0].hidden = true;
+let tick, notifications = 0, checkCalls = 0;
+const pollingCx = {notify() { notifications++; }, spawn(fn) { tasks.push(Promise.resolve().then(() => fn(pollingCx))); },
+  timer: {every(_ms, fn) { tick = fn; }}};
+globalThis.execMock = async (_command, args) => {
+  if (args.includes('hosts')) return {stdout: JSON.stringify({schema_version: 1, hosts: [], warnings: []})};
+  checkCalls++;
+  return {stdout: JSON.stringify({...demo, clusters: [{...demo.clusters[0], host: 'cluster'}]})};
+};
+const hidden = new Panel(); hidden.init({}, pollingCx);
+await finish();
+assert.equal(checkCalls, 0, 'Hidden startup must not connect to SSH');
+tick(pollingCx); await finish();
+assert.equal(checkCalls, 0);
+globalThis.currentLayout.children[0].hidden = false;
+tick(pollingCx); await finish();
+assert.equal(checkCalls, 1, 'Showing the panel resumes polling');
+const beforeIdle = notifications;
+tick(pollingCx); await finish();
+assert.equal(notifications, beforeIdle, 'An unchanged idle panel must not request a redraw');
+hidden.nextRefresh = Date.now() + 1000000;
+hidden.clusters[0].jobs_at = '2020-01-01T00:00:00Z';
+tick(pollingCx);
+assert.equal(notifications, beforeIdle + 1, 'Crossing the stale threshold must redraw once');
+tick(pollingCx);
+assert.equal(notifications, beforeIdle + 1);
+console.log('Panel runtime: folded cluster summaries, high-volume job pages, zoom, errors, settings and pause passed');

@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, appHome, checking, readTextFile, theme, window, layout } from "herdr";
-import { mergeSnapshot, ageLabel, availability, jobStyle, pageItems } from "./model.js";
+import { exec, appHome, checking, readTextFile, theme, window, layout, settings } from "herdr";
+import { mergeSnapshot, availability, jobStyle, pageItems } from "./model.js";
 
 const asset = name => `mods/hpc-monitor/icons/${name}.svg`;
 const color = (level, t) => ({ free: t.ansi2, limited: t.ansi3, busy: t.ansi1, unknown: t.dim })[level];
@@ -37,8 +37,10 @@ export default class HPCMonitor extends View {
     this.busy = false;
     this.loadingHosts = false;
     this.nextRefresh = 0;
+    this.lastFreshness = "";
     this.height = 620;
     this.jobPage = 0;
+    this.expandedHost = null;
     this.clusterPage = 0;
     this.selected = [];
     this.interval = 60;
@@ -53,12 +55,23 @@ export default class HPCMonitor extends View {
     this.hostWarning = "";
     if (checking()) return;
     if (!this.options.snapshotFile) this.loadHosts(cx);
-    if (!this.paused && (this.options.snapshotFile || this.selected.length)) this.refresh(cx);
+    if (!this.paused && this.visible() && (this.options.snapshotFile || this.selected.length)) this.refresh(cx);
     cx.timer.every(10000, cx => {
-      if (!window()?.visible || (!this.options.overlay && !panelVisible()) || this.paused || this.picking) return;
+      if (!this.visible() || this.paused || this.picking) return;
       if (Date.now() >= this.nextRefresh) this.refresh(cx);
-      else cx.notify();
+      else {
+        const freshness = this.freshness();
+        if (freshness !== this.lastFreshness) { this.lastFreshness = freshness; cx.notify(); }
+      }
     });
+  }
+
+  visible() {
+    return window()?.visible && (this.options.overlay || panelVisible());
+  }
+
+  freshness() {
+    return this.clusters.map(cluster => `${this.isOld(cluster, "jobs")}:${this.isOld(cluster, "partitions")}`).join(",");
   }
 
   save() {
@@ -115,6 +128,7 @@ export default class HPCMonitor extends View {
       finally {
         this.busy = false;
         this.nextRefresh = Date.now() + this.interval * 1000;
+        this.lastFreshness = this.freshness();
         cx.notify();
       }
     });
@@ -178,25 +192,55 @@ export default class HPCMonitor extends View {
     return Boolean(this.error) || !Number.isFinite(at) || Date.now() - at > this.interval * 2500;
   }
 
-  clusterRow(cluster, i, t) {
+  clusterCard(cluster, i, jobCapacity, t) {
     const state = availability(cluster, this.isOld(cluster, "partitions"));
     const details = (cluster.partitions || []).map(p =>
       `${p.name}: ${p.availability} · ${p.nodes.idle}/${p.nodes.total} nodes idle · ${p.cpus.idle}/${p.cpus.total} CPUs idle${p.gres.length ? " · GRES " + p.gres.join(", ") : ""}`);
     const total = cluster.resources?.nodes;
     const tip = [cluster.host, total ? `Overall: ${total.idle}/${total.total} unique nodes idle (${Math.round(100 * total.idle / Math.max(1, total.total))}%)` : "Overall counts unavailable; update the snapshot producer",
       ...details, ...cluster.errors,
-      `Resources checked ${ageLabel(cluster.partitions_at)}`,
+      `Resources checked ${cluster.partitions_at || "never"}`,
       "Color uses unique nodes across up partitions; shared nodes count once. Idle capacity does not guarantee scheduling; GRES is configured inventory."].join("\n");
     const tint = color(state.level, t);
     const meter = h_flex().gap(3).items_center().flex_none();
     for (let segment = 0; segment < 5; segment++) meter.child(div().w(6).h(12).rounded(2)
       .bg(state.level !== "unknown" && segment < Math.max(1, Math.ceil(state.ratio * 5)) ? tint : t.border));
-    return h_flex().id(`cluster-${i}`).h(32).flex_none().min_w(0).items_center().gap(8).px(6).rounded(5).tooltip(tip)
-      .hover(s => s.bg(t.hover))
+    const expanded = this.expandedHost === cluster.host;
+    const stale = cluster.jobs_stale || this.isOld(cluster, "jobs");
+    const jobs = cluster.jobs || [];
+    const running = jobs.filter(job => job.state === "RUNNING").length;
+    const pending = jobs.filter(job => job.state === "PENDING").length;
+    const other = jobs.length - running - pending;
+    const summary = cluster.jobs === null ? "Job status unavailable"
+      : `${running} running · ${pending} in queue${other ? ` · ${other} other` : ""}${stale ? " · stale" : ""}`;
+    const card = v_flex().id(`cluster-card-${i}`).flex_none().min_w(0).rounded(7).bg(t.raised);
+    const heading = v_flex().id(`cluster-${i}`).h(76).flex_none().min_w(0).px(10).py(8).gap(6)
+      .rounded(7).hover(s => s.bg(t.hover)).on_click((_e, cx) => {
+        this.expandedHost = expanded ? null : cluster.host;
+        this.jobPage = 0; cx.notify();
+      });
+    heading.child(h_flex().h(26).flex_none().min_w(0).items_center().gap(8).tooltip(tip)
       .child(svg(asset("server")).size(14).flex_none().text_color(tint))
-      .child(div().flex_1().min_w(0).truncate().child(cluster.host))
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(cluster.host))
       .child(meter)
-      .child(div().w(70).flex_none().text_size(11).text_color(tint).child(state.label));
+      .child(div().w(65).flex_none().text_size(11).text_color(tint).child(state.label))
+      .child(svg(asset(expanded ? "down" : "right")).size(12).flex_none().text_color(t.muted)));
+    heading.child(div().h(20).min_w(0).truncate().text_size(11).text_color(stale ? t.dim : t.muted)
+      .tooltip(`${summary}\nJobs checked ${cluster.jobs_at || "never"}${stale ? "\nLast known counts; refresh unavailable or overdue" : ""}`)
+      .child(summary));
+    card.child(heading);
+    if (expanded) {
+      const allJobs = [...jobs, ...(cluster.recent_jobs || [])];
+      const page = pageItems(allJobs, this.jobPage, jobCapacity);
+      const details = v_flex().id("cluster-jobs").flex_none().min_w(0).px(6).pb(6);
+      details.child(this.section("My jobs", "", this.pager("jobs", page, (value, cx) => {
+        this.jobPage = value; cx.notify();
+      }, t), t));
+      if (allJobs.length) details.children(page.items.map((job, index) => this.jobRow({...job, host: cluster.host, stale}, index, t)));
+      else details.child(div().h(38).px(6).text_color(t.dim).child(stale ? "Job status unavailable" : "No active jobs"));
+      card.child(details);
+    }
+    return card;
   }
 
   jobRow(job, i, t) {
@@ -216,26 +260,24 @@ export default class HPCMonitor extends View {
   }
 
   dashboard(t) {
-    const clusters = [...this.clusters];
-    const jobs = clusters.flatMap(cluster => [...(cluster.jobs || []), ...(cluster.recent_jobs || [])]
-      .map(job => ({ ...job, host: cluster.host, stale: cluster.jobs_stale || this.isOld(cluster, "jobs") })));
-    const running = jobs.filter(job => job.state === "RUNNING").length;
-    const pending = jobs.filter(job => job.state === "PENDING").length;
-    const unknown = clusters.filter(cluster => cluster.jobs_stale || this.isOld(cluster, "jobs")).length;
-    // Fixed-height rows and measured budgets keep both sections in one viewport.
-    const availableHeight = Math.max(70, this.height - 120);
-    const clusterCapacity = Math.max(1, Math.min(clusters.length, Math.floor(availableHeight * 0.42 / 32)));
-    const jobCapacity = Math.max(1, Math.floor((availableHeight - clusterCapacity * 32) / 38));
-    const cp = pageItems(clusters, this.clusterPage, clusterCapacity);
-    const jp = pageItems(jobs, this.jobPage, jobCapacity);
-    const body = v_flex().min_w(0);
-    body.child(this.section("My jobs", `${running} running · ${pending} pending${unknown ? " · stale" : ""}`,
-      this.pager("jobs", jp, (value, cx) => { this.jobPage = value; cx.notify(); }, t), t));
-    if (jobs.length) body.children(jp.items.map((job, i) => this.jobRow(job, i, t)));
-    else body.child(div().h(38).px(6).text_color(t.dim).child(unknown ? "Job status unavailable" : "No active jobs"));
-    body.child(div().h(1).bg(t.border).mt(4));
-    body.child(this.section("Availability", "", this.pager("clusters", cp, (value, cx) => { this.clusterPage = value; cx.notify(); }, t), t));
-    body.children(cp.items.map((cluster, i) => this.clusterRow(cluster, i, t)));
+    const clusters = this.clusters;
+    // Measurements are in window pixels, whereas GPUI sizes use unzoomed pixels.
+    const height = this.height / (Number(settings().zoom) || 1);
+    const available = Math.max(0, height - 50); // root padding, header and gap
+    const expandedIndex = clusters.findIndex(cluster => cluster.host === this.expandedHost);
+    const reserve = expandedIndex >= 0 ? 72 : 0; // detail header + one job + padding
+    // Reserve the cluster pager only when necessary. Cards are 76px with 8px gaps.
+    let capacity = Math.max(1, Math.floor((available - reserve + 8) / 84));
+    if (clusters.length > capacity) capacity = Math.max(1, Math.floor((available - reserve - 28 + 8) / 84));
+    const requested = expandedIndex >= 0 ? Math.floor(expandedIndex / capacity) : this.clusterPage;
+    const cp = pageItems(clusters, requested, capacity);
+    const remaining = available - (cp.pages > 1 ? 28 : 0) - cp.items.length * 84 + 8;
+    const jobCapacity = Math.max(1, Math.floor((remaining - 34) / 38));
+    const body = v_flex().flex_1().min_h(0).min_w(0);
+    if (cp.pages > 1) body.child(this.section("Clusters", "", this.pager("clusters", cp, (value, cx) => {
+      this.expandedHost = null; this.clusterPage = value; cx.notify();
+    }, t), t));
+    body.child(v_flex().min_w(0).gap(8).children(cp.items.map((cluster, i) => this.clusterCard(cluster, i, jobCapacity, t))));
     return body;
   }
 

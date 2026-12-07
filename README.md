@@ -78,20 +78,25 @@ to choose a source layout. To install only the mod, use
 manifest avoids creating a second dock; open it from the command palette or add it
 to your own layout. No pip installation is needed. `python3` must be on Herdr's PATH.
 
-The dashboard prioritizes two questions:
+The dashboard shows one folded card per cluster. Each card combines the cluster's
+availability meter with your job summary, for example **3 running · 10 in queue**.
+Click a card to expand its jobs; opening another card folds the previous one.
+Job details use pages, so large studies cannot push cluster summaries off screen.
+Running jobs are green and pending amber. Jobs disappearing from the queue remain
+briefly as **Left queue** in the expanded list; this does not confirm completion
+or success (squeue cannot establish either). They do not count as active jobs.
+Failed job queries show unavailable or explicitly stale counts.
 
-- **My jobs:** state icons, names, host/job IDs and elapsed time. Running is green,
-  pending amber. Jobs disappearing from the queue remain briefly as **Left queue**;
-  this does not confirm completion or success (squeue cannot establish either).
-- **Availability:** one compact row per cluster. Green means >35% idle unique
-  nodes across up partitions, amber >10–35%, red <=10%. Shared nodes count once;
-  a tiny idle partition cannot override a busy cluster. Stale or inaccessible data
-  is gray. Tooltips show the overall denominator and every partition's counts.
+Availability is green for >35% idle unique nodes across up partitions, amber for
+>10–35%, and red for <=10%. Shared nodes count once; a tiny idle partition cannot
+override a busy cluster. Stale or inaccessible data is gray. Tooltips show the
+overall denominator and every partition's counts. Colors describe observed idle
+capacity, not your scheduling priority.
 
-Rows adapt to the panel height. There are no dashboard scrollbars; page arrows
-appear for lists too large to fit. Names truncate with full details in tooltips.
-Minimum useful panel size is 280 × 200px. Counts are never summed across partitions,
-which may share nodes. Colors describe idle capacity, not your scheduling priority.
+Cards and expanded job pages adapt to panel height and app zoom. There are no
+dashboard scrollbars; cluster page arrows appear when all cards cannot fit.
+Names truncate with full details in tooltips. Minimum useful panel size is
+280 × 240px (before app zoom).
 
 The header uses play/pause, refresh and gear icons with tooltips. Click the top HPC
 tab to collapse the panel. Reload config and Apply settings use text buttons. The gear
@@ -100,7 +105,7 @@ independently; both action buttons stay pinned at the bottom. No hosts are selec
 by default. Preferences survive reloads. Refresh defaults to 60 seconds after a
 check finishes. Polling pauses when the integrated panel or window is hidden and
 never overlaps within a copy. Keep one monitor copy to avoid duplicate polling.
-Failed queries retain the last good data but mark it stale; exact age is available
+Failed queries retain the last good data but mark it stale; the check timestamp is available
 on hover. Resources also turn gray when older than 2.5 refresh intervals. Closing a
 copy starts no new checks; an already launched CLI finishes within its deadline.
 
@@ -157,6 +162,9 @@ job names or unexpected output inside sections cause a visible parse error rathe
 than silently reporting zero jobs/resources. No scheduler mutation commands are used.
 
 ## Validation
+
+For repeatable CPU/memory and polling measurements, see
+[local profiling commands and results](PROFILING.md). Synthetic runs need no SSH.
 
 ```sh
 python3 -m unittest discover -s tests -v

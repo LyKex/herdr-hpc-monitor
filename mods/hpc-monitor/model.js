@@ -47,12 +47,23 @@ export function mergeSnapshot(previous, incoming) {
     // squeue cannot prove completion. Keep disappeared jobs briefly, explicitly
     // labelled "Left queue", until accounting can confirm their final state.
     const currentIds = new Set((next.jobs || []).map(job => job.id));
-    const disappeared = cluster.jobs === null ? [] : (old?.jobs || [])
-      .filter(job => !currentIds.has(job.id))
-      .map(job => ({ ...job, state: "LEFT_QUEUE", left_at: cluster.checked_at }));
-    next.recent_jobs = [...disappeared, ...(old?.recent_jobs || [])]
-      .filter(job => !currentIds.has(job.id) && Date.parse(cluster.checked_at) - Date.parse(job.left_at) < 600000)
-      .filter((job, index, list) => list.findIndex(other => other.id === job.id) === index).slice(0, 20);
+    // Only retain 20. Avoid constructing and quadratically deduplicating every
+    // departure when a large array leaves the queue in the same refresh.
+    const recent = [], seen = new Set(currentIds), checkedAt = Date.parse(cluster.checked_at);
+    const append = job => {
+      if (!seen.has(job.id) && checkedAt - Date.parse(job.left_at) < 600000) {
+        seen.add(job.id); recent.push(job);
+      }
+    };
+    if (cluster.jobs !== null) for (const job of old?.jobs || []) {
+      if (recent.length === 20) break;
+      if (!seen.has(job.id)) append({...job, state: "LEFT_QUEUE", left_at: cluster.checked_at});
+    }
+    for (const job of old?.recent_jobs || []) {
+      if (recent.length === 20) break;
+      append(job);
+    }
+    next.recent_jobs = recent;
     return next;
   });
 }
