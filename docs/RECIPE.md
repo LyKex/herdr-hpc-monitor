@@ -22,9 +22,9 @@ space for cluster summaries; page clusters if necessary. Minimum useful size is
 
 ## How it behaves
 
-Running jobs are green, pending amber, errors red, unknown and left-queue jobs gray.
-A job disappearing from squeue stays visible for ten minutes as Left queue, never
-as confirmed completion. Tooltips show details and exact resource counts. Capacity
+Show only RUNNING (green, Running) and PENDING (amber, In queue) in the job list
+and counts. Omit other states. Departed jobs disappear on the next successful
+refresh; keep no job history. Failed checks retain last-known data marked stale. Tooltips show details and exact resource counts. Capacity
 uses the fraction of idle unique nodes across up partitions: <=10% red, <=35%
 amber, otherwise green. Shared nodes count once. Stale resources are gray. The
 tooltip shows the overall idle/total count and individual partition details.

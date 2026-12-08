@@ -35,23 +35,17 @@ assert.equal(availability({...oneInTwenty, partitions_stale: true}).level, 'unkn
 assert.equal(availability({...oneInTwenty, partitions: [{...oneInTwenty.partitions[0], availability: 'down'}]}).label, 'Unavailable');
 assert.equal(availability({...good[0], resources: undefined, partitions: [{...first.partitions[0], nodes: {allocated: 1, idle: 9, other: 0, total: 10}}]}).level, 'free');
 assert.equal(availability(good[0]).level, 'limited');
-assert.equal(recovery[0].recent_jobs.length, first.jobs.length);
-assert.equal(recovery[0].recent_jobs[0].state, 'LEFT_QUEUE');
-assert.equal(mergeSnapshot(recovery, snapshot([first]))[0].recent_jobs.length, 0);
+assert.equal(recovery[0].recent_jobs, undefined);
 assert.deepEqual(pageItems([1,2,3,4,5], 10, 2), {items:[5], page:2, pages:3});
 assert.deepEqual(pageItems([], 10, 0), {items:[], page:0, pages:1});
-// A burst of queue departures must stop after the retained 20, not deduplicate
-// thousands of objects quadratically. Count work rather than flaky wall time.
+// Departed jobs are dropped without scanning the old queue, even in a large burst.
 let idReads = 0;
 const large = {...good[0], jobs: Array.from({length: 2000}, (_, i) => ({...first.jobs[0],
   get id() { idReads++; return String(i); }}))};
 const departed = mergeSnapshot([large], snapshot([{...first, jobs: []}]));
-assert.deepEqual(departed[0].recent_jobs.map(job => job.id), Array.from({length: 20}, (_,i) => String(i)));
-assert.ok(idReads < 100, `Queue departure work must be bounded by retained history; read IDs ${idReads} times`);
-const history = {...good[0], jobs: [], recent_jobs: [
-  {...first.jobs[0], id: 'expired', left_at: '2026-12-04T11:49:00Z'},
-  {...first.jobs[0], id: 'recent', left_at: '2026-12-04T11:59:00Z'},
-  {...first.jobs[0], id: 'recent', left_at: '2026-12-04T11:59:00Z'},
-  {...first.jobs[0], id: first.jobs[0].id, left_at: '2026-12-04T11:59:00Z'}]};
-assert.deepEqual(mergeSnapshot([history], snapshot([first]))[0].recent_jobs.map(job => job.id), ['recent']);
-console.log('Panel model: stale data, queue departures, availability thresholds and pagination passed');
+assert.deepEqual(departed[0].jobs, []);
+assert.equal(departed[0].recent_jobs, undefined);
+assert.equal(idReads, 0);
+const legacy = {...first, recent_jobs: [{...first.jobs[0], state: 'LEFT_QUEUE'}]};
+assert.equal(mergeSnapshot(good, snapshot([legacy]))[0].recent_jobs, undefined);
+console.log('Panel model: stale data, queue replacement, availability thresholds and pagination passed');

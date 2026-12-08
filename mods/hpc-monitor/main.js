@@ -207,12 +207,11 @@ export default class HPCMonitor extends View {
       .bg(state.level !== "unknown" && segment < Math.max(1, Math.ceil(state.ratio * 5)) ? tint : t.border));
     const expanded = this.expandedHost === cluster.host;
     const stale = cluster.jobs_stale || this.isOld(cluster, "jobs");
-    const jobs = cluster.jobs || [];
+    const jobs = (cluster.jobs || []).filter(job => job.state === "RUNNING" || job.state === "PENDING");
     const running = jobs.filter(job => job.state === "RUNNING").length;
     const pending = jobs.filter(job => job.state === "PENDING").length;
-    const other = jobs.length - running - pending;
     const summary = cluster.jobs === null ? "Job status unavailable"
-      : `${running} running · ${pending} in queue${other ? ` · ${other} other` : ""}${stale ? " · stale" : ""}`;
+      : `${running} running · ${pending} in queue${stale ? " · stale" : ""}`;
     const card = v_flex().id(`cluster-card-${i}`).flex_none().min_w(0).rounded(7).bg(t.raised);
     const heading = v_flex().id(`cluster-${i}`).h(76).flex_none().min_w(0).px(10).py(8).gap(6)
       .rounded(7).hover(s => s.bg(t.hover)).on_click((_e, cx) => {
@@ -230,13 +229,12 @@ export default class HPCMonitor extends View {
       .child(summary));
     card.child(heading);
     if (expanded) {
-      const allJobs = [...jobs, ...(cluster.recent_jobs || [])];
-      const page = pageItems(allJobs, this.jobPage, jobCapacity);
+      const page = pageItems(jobs, this.jobPage, jobCapacity);
       const details = v_flex().id("cluster-jobs").flex_none().min_w(0).px(6).pb(6);
       details.child(this.section("My jobs", "", this.pager("jobs", page, (value, cx) => {
         this.jobPage = value; cx.notify();
       }, t), t));
-      if (allJobs.length) details.children(page.items.map((job, index) => this.jobRow({...job, host: cluster.host, stale}, index, t)));
+      if (jobs.length) details.children(page.items.map((job, index) => this.jobRow({...job, host: cluster.host, stale}, index, t)));
       else details.child(div().h(38).px(6).text_color(t.dim).child(stale ? "Job status unavailable" : "No active jobs"));
       card.child(details);
     }
@@ -256,7 +254,7 @@ export default class HPCMonitor extends View {
         .child(div().truncate().child(job.name))
         .child(div().text_size(10).truncate().text_color(t.dim).child(`${job.host} · ${job.id}`)))
       .child(div().max_w(75).truncate().flex_none().text_size(10).text_color(t.muted)
-        .child(job.state === "LEFT_QUEUE" ? "Left queue" : job.state === "PENDING" ? "Pending" : job.elapsed));
+        .child(job.state === "PENDING" ? "In queue" : job.elapsed));
   }
 
   dashboard(t) {

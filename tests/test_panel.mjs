@@ -45,6 +45,24 @@ globalThis.snapshotText = JSON.stringify({...demo, clusters: [{...demo.clusters[
 filePanel.refresh(cx);
 await finish();
 assert.match(text(filePanel.render(cx)), /stale/);
+// A successful empty queue removes the old rows immediately; failures above retain them.
+globalThis.snapshotText = JSON.stringify({...demo, clusters: [{...demo.clusters[0], jobs: []}]});
+filePanel.refresh(cx); await finish();
+assert.match(text(filePanel.render(cx)), /0 running · 0 in queue/);
+assert.match(text(filePanel.render(cx)), /No active jobs/);
+assert.doesNotMatch(text(filePanel.render(cx)), /training-baseline|Left queue/);
+// Only RUNNING/PENDING contribute rows and counts; ignore old history and transient states.
+const jobStates = ['RUNNING', 'PENDING', 'COMPLETING', 'CONFIGURING', 'SUSPENDED', 'COMPLETED', 'CANCELLED'];
+globalThis.snapshotText = JSON.stringify({...demo, clusters: [{...demo.clusters[0],
+  jobs: jobStates.map(state => ({...demo.clusters[0].jobs[0], id: state, state, name: `state-${state}`})),
+  recent_jobs: [{...demo.clusters[0].jobs[0], name: 'old-history', state: 'LEFT_QUEUE'}]}]});
+filePanel.refresh(cx); await finish();
+const currentOnly = text(filePanel.render(cx));
+assert.match(currentOnly, /1 running · 1 in queue/);
+assert.match(currentOnly, /state-RUNNING/);
+assert.match(currentOnly, /state-PENDING/);
+assert.doesNotMatch(currentOnly, /state-COMPLETING|state-CONFIGURING|state-SUSPENDED|state-COMPLETED|state-CANCELLED|old-history|Left queue|other/);
+
 globalThis.currentLayout = {id:'root', children:[{id:'panel', hidden:false, children:[{id:'panel-body', active:'hpc-monitor', children:[{id:'hpc-monitor',content:{mod:'hpc-monitor'}}]}]}]};
 assert.equal(element(filePanel.render(cx), 'collapse'), undefined);
 element(filePanel.render(cx), 'settings').callbacks.click({}, cx);

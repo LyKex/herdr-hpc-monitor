@@ -101,9 +101,12 @@ runs used the same machine, workload and harness.
 | Same simulation: refresh calls after startup | 10 | 10 |
 | Hidden-panel/window startup: SSH checks | 1 | 0 |
 
-The previous history path constructed every disappeared job and used repeated
-linear searches to deduplicate them, then kept just 20. It now uses a set and
-stops at 20. Expanded views decorate only the visible page of jobs. The timer
+These before/after numbers describe the history optimization in commit `1d5ed56`.
+The original path constructed every disappeared job and repeatedly searched for
+duplicates before keeping 20. That commit bounded history work using a set.
+The current panel removes departed-job history entirely; a successful snapshot
+replaces the queue immediately. The burst-departure benchmark still exercises
+that replacement path. Expanded views decorate only the visible page of jobs. The timer
 still wakes every ten seconds to check visibility/due time, but an unchanged
 panel no longer requests redraws between polls; freshness transitions still
 request a redraw. Tooltips show absolute check timestamps, so a relative age
@@ -146,7 +149,7 @@ node tests/test_panel.mjs
 herdr-app check mods/hpc-monitor
 ```
 
-Regression tests assert bounded departure-history work, history expiration and
-deduplication, no SSH at hidden startup, resumed polling on visibility, and a
+Regression tests assert immediate removal of departed jobs, running/pending-only
+rows and counts, stale-data retention, no SSH at hidden startup, and a
 single redraw at a freshness transition. They avoid timing thresholds that vary
 with machines and native runtimes.

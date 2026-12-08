@@ -44,26 +44,8 @@ export function mergeSnapshot(previous, incoming) {
     }
     validateRows(cluster);
     next.resources = cluster.partitions === null ? old?.resources ?? null : cluster.resources ?? null;
-    // squeue cannot prove completion. Keep disappeared jobs briefly, explicitly
-    // labelled "Left queue", until accounting can confirm their final state.
-    const currentIds = new Set((next.jobs || []).map(job => job.id));
-    // Only retain 20. Avoid constructing and quadratically deduplicating every
-    // departure when a large array leaves the queue in the same refresh.
-    const recent = [], seen = new Set(currentIds), checkedAt = Date.parse(cluster.checked_at);
-    const append = job => {
-      if (!seen.has(job.id) && checkedAt - Date.parse(job.left_at) < 600000) {
-        seen.add(job.id); recent.push(job);
-      }
-    };
-    if (cluster.jobs !== null) for (const job of old?.jobs || []) {
-      if (recent.length === 20) break;
-      if (!seen.has(job.id)) append({...job, state: "LEFT_QUEUE", left_at: cluster.checked_at});
-    }
-    for (const job of old?.recent_jobs || []) {
-      if (recent.length === 20) break;
-      append(job);
-    }
-    next.recent_jobs = recent;
+    // The panel is a current-queue view; discard history from older snapshots.
+    delete next.recent_jobs;
     return next;
   });
 }
@@ -84,9 +66,8 @@ export function availability(cluster, stale = false) {
 
 export function jobStyle(state) {
   if (state === "RUNNING") return { icon: "play", level: "free", label: "Running" };
-  if (state === "PENDING") return { icon: "clock", level: "limited", label: "Pending" };
+  if (state === "PENDING") return { icon: "clock", level: "limited", label: "In queue" };
   if (["FAILED", "TIMEOUT", "NODE_FAIL", "OUT_OF_MEMORY", "CANCELLED"].includes(state)) return { icon: "alert", level: "busy", label: state.replaceAll("_", " ") };
-  if (state === "LEFT_QUEUE") return { icon: "minus", level: "unknown", label: "Left queue · final status unconfirmed" };
   return { icon: "clock", level: "unknown", label: state.replaceAll("_", " ") };
 }
 
