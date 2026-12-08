@@ -38,7 +38,7 @@ def integrate_plan(app_home, layout_name):
     stack = next((node for node in all_nodes if node.get("id") == "panel-body"), None)
     tabs = next((node for node in all_nodes if node.get("id") == "tabs"), None)
     if not stack or stack.get("type") != "stack" or not tabs or not tabs.get("content", {}).get("mod"):
-        raise ValueError("This layout needs a tabs mod and a panel-body stack; see README for manual integration")
+        raise ValueError("This layout needs a tabs mod and a panel-body stack; see RECIPE.md for manual integration")
     tab_name = tabs["content"]["mod"]
     if not re.fullmatch(r"[A-Za-z0-9_-]+", tab_name):
         raise ValueError("Unsupported tabs mod name")
@@ -94,6 +94,7 @@ def install(dest, plan=None):
     dest.mkdir(parents=True, exist_ok=True)
     for name in ("main.js", "model.js", "mod.json"):
         shutil.copy2(ROOT / "mods/hpc-monitor" / name, dest / name)
+    shutil.copy2(ROOT / "LICENSE", dest / "LICENSE")
     shutil.copytree(ROOT / "mods/hpc-monitor/icons", dest / "icons", dirs_exist_ok=True)
     shutil.copytree(ROOT / "hpc_monitor", dest / "hpc_monitor", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))

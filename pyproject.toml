@@ -7,6 +7,7 @@ name = "herdr-hpc-monitor"
 version = "0.1.0"
 description = "Short-lived SSH Slurm snapshots and a native Herdr panel"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.9"
 dependencies = []
 

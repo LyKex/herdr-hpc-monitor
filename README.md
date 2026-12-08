@@ -2,14 +2,14 @@
 
 See which clusters have capacity and whether your jobs are running, right inside Herdr.
 
-![HPC monitor panel](docs/preview.png)
+![HPC monitor panel](preview.png)
 
 ## Install
 
 **Copy this line to your agent to install in Herdr:**
 
 ```text
-Install https://github.com/LyKex/herdr-hpc-monitor in my Herdr desktop app: clone the repository, read docs/RECIPE.md and the instructions from herdr-app --skill, then run python3 scripts/install_mod.py --integrate --activate from the repository root.
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/LyKex/herdr-hpc-monitor
 ```
 
 Or clone [the repository](https://github.com/LyKex/herdr-hpc-monitor) and run this
@@ -24,7 +24,7 @@ adds an HPC tab to a copy of your Herdr layout, preserving the original.
 
 ## How to use
 
-This is simply based on **SSH and Slurm**. You need a working `~/.ssh/config`:
+This is simply based on **SSH** and **Slurm**. You need a working `~/.ssh/config`:
 your cluster aliases must connect without interactive prompts, and `squeue` and
 `sinfo` must be available remotely. Each check uses a short-lived SSH connection;
 there is no sustained connection or remote installation.
@@ -39,9 +39,13 @@ there is no sustained connection or remote installation.
 The panel shows **Running** and **In queue** jobs. Finished jobs disappear on the
 next successful refresh; failed checks mark retained data as stale.
 
-Availability uses the share of idle nodes: **Free** above 35%, **Limited** above
-10% through 35%, and **Busy** at 10% or less. Gray means unknown or stale.
-Hover for exact counts. Idle capacity does not guarantee your job can start.
+Availability uses the share of idle nodes:
+
+- 🟢 **Free**: above 35%
+- 🟡 **Limited**: above 10%, up to 35%
+- 🔴 **Busy**: 10% or less
+
+Gray means unknown or stale. Hover for exact counts.
 
 After editing your SSH config, use **Reload config** in the gear menu to update
 the host list.
@@ -53,4 +57,6 @@ JSON snapshot to stdout:
 python3 -m hpc_monitor check --host my-cluster
 ```
 
-See the [installation recipe](docs/RECIPE.md) for details.
+See the [installation recipe](RECIPE.md) for details.
+
+Licensed under [MIT](LICENSE). Lucide icons retain their [own license](mods/hpc-monitor/icons/LICENSE-lucide.txt).

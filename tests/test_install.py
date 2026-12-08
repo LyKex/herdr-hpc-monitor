@@ -45,6 +45,8 @@ view.child(panelButton("artifacts", "Artifacts", "mods/my-tabs/artifact.svg"))
             self.assertEqual(again["name"], "personal-hpc")
             self.assertEqual(again["tab_text"].count('panelButton("hpc-monitor"'), 1)
             self.assertTrue((root / "mods/hpc-monitor/icons/gear.svg").exists())
+            self.assertEqual((root / "mods/hpc-monitor/LICENSE").read_bytes(),
+                             (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes())
 
     def test_unsupported_tab_bar_and_name_collision_fail_before_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:

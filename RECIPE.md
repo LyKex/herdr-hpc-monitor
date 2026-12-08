@@ -37,17 +37,31 @@ the window to stop automatic checks; manual refresh remains available.
 
 ## Built from
 
-Read the installed app's `AGENTS.md`. Run
+Read `~/.config/herdr-app/AGENTS.md` (or the `AGENTS.md` under `HERDR_APP_HOME`
+when set). Clone the whole repository, then run
 `python3 scripts/install_mod.py --integrate --activate` from the repo root. The
 installer clones the active layout and its tab-bar mod, adds HPC to panel-body,
 and removes the old separately docked monitor in the clone. Files, Changes and
 Artifacts remain. Original layouts and tab mods are preserved. It checks both mods
 before switching. Unsupported tab implementations fail with no layout mutation.
-The mod itself has place:none. Header controls use Lucide play, pause, rotate-cw and settings: a 24×24 grid, 2px rounded strokes, rendered at 14px in identical 26px buttons. The license is bundled in icons/LICENSE-lucide.txt. The other icons are original SVGs.
+The mod itself has place:none. Header controls use Lucide play, pause, rotate-cw
+and settings: a 24×24 grid, 2px rounded strokes, rendered at 14px in identical
+26px buttons. Their license is bundled in
+`mods/hpc-monitor/icons/LICENSE-lucide.txt`. The other icons are original SVGs.
 
-Requires Python 3.9+, OpenSSH, and remote squeue/sinfo. The mod invokes the bundled
+Requires macOS/Linux, Python 3.9+, OpenSSH, and remote squeue/sinfo. Users need
+working SSH aliases that connect without interactive prompts. ProxyJump is
+supported; custom ProxyCommand is not. The mod invokes the bundled
 CLI through Herdr exec and consumes versioned JSON; snapshotFile props instead read
-an external snapshot without SSH. Nothing here contains personal keys or hosts.
+an external snapshot without SSH. Use the installer rather than copying only
+`mods/`: it also bundles `hpc_monitor/`, which is needed to run checks. No pip
+installation is required. Keep credentials and SSH configuration outside the repo.
+
+For a custom layout without compatible tabs, install with
+`python3 scripts/install_mod.py`, then add a block whose content is
+`{"mod":"hpc-monitor"}` using the installed app's layout instructions. The
+optional `sshConfig` prop selects another SSH config; `snapshotFile` reads a JSON
+snapshot instead of connecting to a cluster.
 
 ## Watch out
 
